@@ -297,11 +297,25 @@ class ThreeQubitDiagonalGate(raw_types.Gate):
         """
 
         a, b, c = qubits
+        perm = [0, 1, 2]
         if hasattr(b, 'is_adjacent'):
             if not b.is_adjacent(a):
                 b, c = c, b
+                perm[1], perm[2] = perm[2], perm[1]
             elif not b.is_adjacent(c):
                 a, b = b, a
+                perm[0], perm[1] = perm[1], perm[0]
+        # Re-index diagonal angles when qubits were reordered for adjacency so
+        # each phase still targets its original qubit.
+        weights = [1 << (2 - p) for p in perm]
+        permuted_angles = [
+            self._diag_angles_radians[
+                (((k >> 2) & 1) * weights[0])
+                + (((k >> 1) & 1) * weights[1])
+                + ((k & 1) * weights[2])
+            ]
+            for k in range(8)
+        ]
         sweep_abc = [common_gates.CNOT(a, b), common_gates.CNOT(b, c)]
         phase_matrix_inverse = 0.25 * np.array(
             [
@@ -314,12 +328,10 @@ class ThreeQubitDiagonalGate(raw_types.Gate):
                 [1, 1, -1, -1, 1, 1, -1],
             ]
         )
-        shifted_angles_tail = [
-            angle - self._diag_angles_radians[0] for angle in self._diag_angles_radians[1:]
-        ]
+        shifted_angles_tail = [angle - permuted_angles[0] for angle in permuted_angles[1:]]
         phase_solutions = phase_matrix_inverse.dot(shifted_angles_tail)
         p_gates = [pauli_gates.Z ** (solution / np.pi) for solution in phase_solutions]
-        global_phase = 1j ** (2 * self._diag_angles_radians[0] / np.pi)
+        global_phase = 1j ** (2 * permuted_angles[0] / np.pi)
         global_phase_operation = (
             [global_phase_op.global_phase_operation(global_phase)]
             if protocols.is_parameterized(global_phase) or abs(global_phase - 1.0) > 0

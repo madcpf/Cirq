@@ -289,9 +289,22 @@ def test_decomposition_respects_locality(gate) -> None:
     c = cirq.GridQubit(0, 1)
     dev = cirq.testing.ValidatingTestDevice(qubits={a, b, c}, validate_locality=True)
     for x, y, z in itertools.permutations([a, b, c]):
-        circuit = cirq.Circuit(gate(x, y, z))
-        circuit = cirq.Circuit(cirq.decompose(circuit))
+        op = gate(x, y, z)
+        circuit = cirq.Circuit(cirq.decompose(op))
         dev.validate_circuit(circuit)
+        cirq.testing.assert_decompose_is_consistent_with_unitary(op)
+
+
+@pytest.mark.parametrize('qubits', list(itertools.permutations(cirq.LineQubit.range(3))))
+def test_three_qubit_diagonal_gate_decompose_all_permutations(qubits) -> None:
+    gate = cirq.ThreeQubitDiagonalGate([2, 3, 5, 7, 11, 13, 17, 19])
+    cirq.testing.assert_decompose_is_consistent_with_unitary(gate.on(*qubits))
+
+    theta = sympy.Symbol('theta')
+    sym_op = cirq.ThreeQubitDiagonalGate([0, 1, 2, 3, 4, 5, 6, theta]).on(*qubits)
+    resolved = cirq.resolve_parameters(cirq.Circuit(cirq.decompose(sym_op)), {theta: 7.5})
+    expected = cirq.unitary(cirq.ThreeQubitDiagonalGate([0, 1, 2, 3, 4, 5, 6, 7.5]))
+    assert cirq.equal_up_to_global_phase(resolved.unitary(qubit_order=qubits), expected)
 
 
 def test_diagram() -> None:
